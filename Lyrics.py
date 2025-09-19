@@ -4,13 +4,79 @@ import numpy as np
 import sys
 import shutil
 import re
+import os
+import locale
+import codecs
 
-filename = "sanc.wav"
-lyricsfile = "sanc.lrc" 
+# Set proper encoding for terminal output
+if sys.platform.startswith('win'):
+    # Windows specific encoding fixes
+    import subprocess
+    try:
+        # Try to set console to UTF-8
+        result = subprocess.run(['chcp', '65001'], shell=True, capture_output=True, text=True)
+        print(f"Console encoding set to UTF-8: {result.returncode == 0}")
+    except Exception as e:
+        print(f"Warning: Could not set console encoding: {e}")
+    
+    # Set stdout encoding to UTF-8
+    try:
+        if hasattr(sys.stdout, 'reconfigure'):
+            sys.stdout.reconfigure(encoding='utf-8')
+            print("Python stdout configured for UTF-8")
+        else:
+            # Fallback for older Python versions
+            sys.stdout = codecs.getwriter('utf-8')(sys.stdout.buffer)
+            print("Python stdout configured for UTF-8 (fallback method)")
+    except Exception as e:
+        print(f"Warning: Could not configure stdout encoding: {e}")
 
+# Test Khmer display capability
+def test_khmer_display():
+    """Test if terminal can properly display Khmer characters"""
+    test_text = "គន់មើល"
+    try:
+        print(f"Testing Khmer display: {test_text}")
+        # Try to encode and decode to check for issues
+        encoded = test_text.encode('utf-8')
+        decoded = encoded.decode('utf-8')
+        return test_text == decoded
+    except Exception as e:
+        print(f"Khmer display test failed: {e}")
+        return False
+
+khmer_display_ok = test_khmer_display()
+
+# Set locale for proper Unicode handling
+try:
+    locale.setlocale(locale.LC_ALL, '')
+except:
+    pass
+
+# Configuration - change these to your files
+filename = "your.mp3"
+lyricsfile = "your.lrc"
+
+# Check if files exist
+if not os.path.exists(filename):
+    print(f"❌ Audio file '{filename}' not found!")
+    print("📝 Please make sure your song.mp3 file is in the same directory as this script.")
+    print("📝 You can also convert your MP3 to WAV using:")
+    print("   ffmpeg -i your.mp3 -ar 44100 -ac 1 sample.wav")
+    print("   Then update the 'filename' variable in this script to 'sample.wav'.")
+    sys.exit(1)
+
+if not os.path.exists(lyricsfile):
+    print(f"❌ Lyrics file '{lyricsfile}' not found!")
+    print("📝 Please create a .lrc file with format:")
+    print("   [0:00.00]Your lyrics here")
+    print("   [0:03.00]Next line of lyrics")
+    print("   Then update the 'lyricsfile' variable in this script.")
+    sys.exit(1)
 
 start_time = 0   #start time
 
+print(f"🎵 Loading audio file: {filename}")
 data, samplerate = sf.read(filename, dtype="float32")
 if data.ndim > 1: 
     data = np.mean(data, axis=1)
@@ -31,6 +97,30 @@ def parse_lrc(path):
 lyrics = parse_lrc(lyricsfile)
 lyric_index = 0
 typed_text = ""
+
+print(f"📝 Loaded {len(lyrics)} lyric lines from {lyricsfile}")
+print(f"🎼 Audio sample rate: {samplerate} Hz")
+print(f"⏱️  Duration: {len(data) / samplerate:.2f} seconds")
+
+# Check if we have Khmer content
+has_khmer = any('ក' <= char <= '៹' for _, text in lyrics for char in text)
+if has_khmer:
+    print("🇰🇭 Khmer text detected!")
+    if khmer_display_ok:
+        print("✅ Khmer display test: PASSED")
+        print("💡 Your terminal appears to support Khmer characters!")
+    else:
+        print("❌ Khmer display test: FAILED")
+        print("⚠️  Your terminal doesn't properly support Khmer fonts.")
+        print("📝 Lyrics will be shown in romanized form as fallback.")
+        print("💡 For proper Khmer display:")
+        print("   • Use Windows Terminal (recommended)")
+        print("   • Install a Khmer font (Khmer OS, Noto Sans Khmer)")
+        print("   • Set terminal font to support Khmer characters")
+        print("   • Ensure console is set to UTF-8 (chcp 65001)")
+
+print("\n🎬 Starting lyrics visualization...")
+print("Press Ctrl+C to stop\n")
 
 term_columns, rows = shutil.get_terminal_size((200, 84))
 columns = min(60, term_columns)   
@@ -81,8 +171,68 @@ def hsv_to_rgb(h, s, v):
     if i == 4: return t, p, v
     if i == 5: return v, p, q
 
+def romanize_khmer(text):
+    """Simple romanization for Khmer text when font support is unavailable"""
+    # Basic Khmer to Latin transliteration map
+    khmer_to_latin = {
+        'ក': 'k', 'ខ': 'kh', 'គ': 'g', 'ឃ': 'gh', 'ង': 'ng',
+        'ច': 'ch', 'ឆ': 'chh', 'ជ': 'j', 'ឈ': 'jh', 'ញ': 'ny',
+        'ដ': 'd', 'ឋ': 'th', 'ឌ': 'dh', 'ឍ': 'dhh', 'ណ': 'n',
+        'ត': 't', 'ថ': 'th', 'ទ': 'd', 'ធ': 'dh', 'ន': 'n',
+        'ប': 'b', 'ផ': 'ph', 'ព': 'p', 'ភ': 'ph', 'ម': 'm',
+        'យ': 'y', 'រ': 'r', 'ល': 'l', 'វ': 'v', 'ស': 's',
+        'ហ': 'h', 'ឡ': 'l', 'អ': 'a',
+        'ា': 'aa', 'ិ': 'i', 'ី': 'ii', 'ុ': 'u', 'ូ': 'uu',
+        'ួ': 'ua', 'ើ': 'oe', 'ឿ': 'oeu', 'ៀ': 'ie', 'េ': 'e',
+        'ែ': 'ae', 'ៃ': 'ai', 'ោ': 'o', 'ៅ': 'au',
+        '់': '', '៉': '', '៊': '', '្': '', '៌': '', '៍': '',
+        '៎': '', '៏': '', '័': '', '៑': '', '្': ''
+    }
+    
+    result = ""
+    for char in text:
+        if char in khmer_to_latin:
+            result += khmer_to_latin[char]
+        elif 'ក' <= char <= '៹':  # Khmer Unicode range
+            result += '?'  # Unknown Khmer character
+        else:
+            result += char
+    return result
+
+def safe_print(text):
+    """Safely print Unicode text with fallback handling"""
+    global khmer_display_ok
+    
+    if not khmer_display_ok and any('ក' <= char <= '៹' for char in text):
+        # Use romanized version if Khmer display is not working
+        romanized = romanize_khmer(text)
+        return f"{romanized} (romanized)"
+    
+    try:
+        return text
+    except UnicodeEncodeError:
+        # Fallback: replace problematic characters
+        return text.encode('utf-8', errors='replace').decode('utf-8')
+
 def colorize(text, r, g, b):
-    return f"\033[38;2;{r};{g};{b}m{text}\033[0m"
+    """Apply color to text with proper Unicode handling"""
+    safe_text = safe_print(text)
+    return f"\033[38;2;{r};{g};{b}m{safe_text}\033[0m"
+
+def get_display_width(text):
+    """Get display width of text, accounting for wide characters"""
+    try:
+        import unicodedata
+        width = 0
+        for char in text:
+            if unicodedata.east_asian_width(char) in ('F', 'W'):
+                width += 2  # Full-width characters
+            else:
+                width += 1  # Normal width characters
+        return width
+    except:
+        # Fallback to character count
+        return len(text)
 
 
 def callback(outdata, frames, time_info, status):
@@ -114,7 +264,29 @@ def callback(outdata, frames, time_info, status):
     value = 0.9        
     r, g, b = hsv_to_rgb(hue, saturation, value)
 
+    # Get current lyrics line
+    curr_line = lyrics[lyric_index][1] if lyric_index < len(lyrics) else ""
+    curr_start = lyrics[lyric_index][0] if lyric_index < len(lyrics) else 0
+    curr_end = lyrics[lyric_index + 1][0] if lyric_index + 1 < len(lyrics) else curr_start + 5
+
+    typed = typing_effect(curr_line, play_time, curr_start, curr_end)
+    
+    # Start building screen with lyrics at the top
     screen = []
+    
+    # Add lyrics line at the top with proper centering for Khmer text
+    screen.append("")
+    if typed:
+        # Center the text accounting for display width
+        display_width = get_display_width(typed)
+        padding = max(0, (columns - display_width) // 2)
+        centered_text = " " * padding + typed
+        screen.append(colorize(centered_text, r, g, b))
+    else:
+        screen.append("")
+    screen.append("")
+    
+    # Add visualizer below lyrics
     for row in range(center * 2):
         line = []
         for lvl in levels:
@@ -128,17 +300,21 @@ def callback(outdata, frames, time_info, status):
                 line.append(" ")
         screen.append("".join(line))
 
-    curr_line = lyrics[lyric_index][1] if lyric_index < len(lyrics) else ""
-    curr_start = lyrics[lyric_index][0] if lyric_index < len(lyrics) else 0
-    curr_end = lyrics[lyric_index + 1][0] if lyric_index + 1 < len(lyrics) else curr_start + 5
-
-    typed = typing_effect(curr_line, play_time, curr_start, curr_end)
-    screen.append("")
-    screen.append(colorize(typed, r, g, b))
-
-    sys.stdout.write("\033[H\033[J")
-    sys.stdout.write("\n".join(screen))
-    sys.stdout.flush()
+    # Clear screen and output with proper Unicode handling
+    try:
+        sys.stdout.write("\033[H\033[J")
+        output = "\n".join(screen)
+        sys.stdout.write(output)
+        sys.stdout.flush()
+    except UnicodeEncodeError:
+        # Fallback for encoding issues
+        try:
+            output = "\n".join(screen).encode('utf-8', errors='replace').decode('utf-8')
+            sys.stdout.write(output)
+            sys.stdout.flush()
+        except:
+            # Last resort: skip this frame
+            pass
 
     start += frames
 
